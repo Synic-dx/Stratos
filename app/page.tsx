@@ -1,65 +1,129 @@
-import Image from "next/image";
+"use client";
+
+import { useEffect, useState } from "react";
+import Sidebar from "@/components/Sidebar";
+import Dashboard from "@/components/Dashboard";
+
+interface AnalyzeParams {
+  industry: string;
+  geography: string;
+  constraint: string;
+  csvSummary: string;
+}
 
 export default function Home() {
+  const [isDarkMode, setIsDarkMode] = useState(false);
+  const [hasStarted, setHasStarted] = useState(false);
+  const [isLaunching, setIsLaunching] = useState(false);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const storedTheme = window.localStorage.getItem("theme");
+    const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const dark = storedTheme ? storedTheme === "dark" : prefersDark;
+
+    setIsDarkMode(dark);
+    document.documentElement.classList.toggle("dark", dark);
+  }, []);
+
+  const toggleTheme = () => {
+    setIsDarkMode((prev) => {
+      const next = !prev;
+      document.documentElement.classList.toggle("dark", next);
+      window.localStorage.setItem("theme", next ? "dark" : "light");
+      return next;
+    });
+  };
+
+  const handleAnalyze = async (params: AnalyzeParams) => {
+    if (!hasStarted && !isLaunching) {
+      setIsLaunching(true);
+      window.setTimeout(() => {
+        setHasStarted(true);
+        setIsLaunching(false);
+      }, 1100);
+    }
+
+    setLoading(true);
+    setError(null);
+    setData(null);
+    try {
+      const res = await fetch("/api/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(params),
+      });
+      if (!res.ok) {
+        const err = await res.text();
+        throw new Error(err || "API error");
+      }
+      const json = await res.json();
+      setData(json);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unknown error");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (!hasStarted) {
+    return (
+      <div className="h-screen w-screen overflow-hidden flex items-center justify-center px-4 md:px-8">
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label={isDarkMode ? "Switch to light mode" : "Switch to dark mode"}
+          title={isDarkMode ? "Switch to light mode" : "Switch to dark mode"}
+          className="absolute top-6 right-7 z-20 rounded-full border border-border surface-glass px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-foreground transition duration-300 hover:cyan-glow"
+        >
+          {isDarkMode ? "Light" : "Dark"} mode
+        </button>
+
+        <div className={`w-full max-w-[980px] h-[88vh] max-h-[920px] transition-all duration-700 ${isLaunching ? "intro-launch" : "reveal-up"}`}>
+          <Sidebar onAnalyze={handleAnalyze} loading={loading} mode="intro" />
+        </div>
+
+        {isLaunching && (
+          <div className="intro-overlay fixed inset-0 flex items-center justify-center z-10 pointer-events-none">
+            <div className="surface-glass rounded-full px-5 py-2 text-xs uppercase tracking-[0.2em] text-cyan-100">
+              Initializing audit canvas
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <div className="flex h-screen overflow-hidden bg-background text-foreground reveal-up">
+      {/* Left Sidebar — 4 cols (~33%) */}
+      <div className="w-[320px] md:w-[340px] flex-shrink-0 h-full">
+        <Sidebar onAnalyze={handleAnalyze} loading={loading} />
+      </div>
+
+      {/* Right Canvas — 8 cols (~67%) */}
+      <div className="flex-1 h-full overflow-hidden bg-transparent relative p-3 md:p-4">
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label={isDarkMode ? "Switch to light mode" : "Switch to dark mode"}
+          title={isDarkMode ? "Switch to light mode" : "Switch to dark mode"}
+          className="absolute top-6 right-7 z-20 rounded-full border border-border surface-glass px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-foreground transition duration-300 hover:cyan-glow"
+        >
+          {isDarkMode ? "Light" : "Dark"} mode
+        </button>
+        {error && (
+          <div className="absolute top-6 left-7 right-7 z-10 bg-red-500/12 border border-red-300/50 text-red-200 text-xs px-4 py-3 rounded-lg shadow-sm backdrop-blur-sm">
+            <strong>Error:</strong> {error}
+          </div>
+        )}
+        <div className="h-full surface-glass rounded-2xl overflow-hidden">
+          <Dashboard data={data} loading={loading} />
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
+      </div>
     </div>
   );
 }
